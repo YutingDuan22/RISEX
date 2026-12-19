@@ -19,10 +19,18 @@
 #'   to \code{psi_mat}. Must be supplied if \code{psi_mat} is provided.
 #' @param cut_alpha Proportion of variance explained used to select the number
 #'   of eigenfunctions. Default is \code{0.95}.
+#' @param centering Logical. \code{TRUE} (default) is the centering version:
+#'   \code{cov_mat} is used as supplied. \code{FALSE} is the non-centering
+#'   version, which includes a spatially varying intercept \eqn{\beta_0(s)}:
+#'   the all-ones column of \code{cov_mat} is used as the intercept, or one is
+#'   added as the first column if \code{cov_mat} has none. Use the same value
+#'   as in \code{\link{RISEX}}; see its Details.
 #'
 #' @return A list containing:
 #' \describe{
-#'   \item{beta}{Estimated voxel-wise regression coefficients (\eqn{V \times p}).}
+#'   \item{beta}{Estimated voxel-wise regression coefficients (\eqn{V \times p});
+#'     with \code{centering = FALSE} this includes the intercept column, whose
+#'     index is returned as \code{intercept_col}.}
 #'   \item{r_squared}{Vector of voxel-wise \eqn{R^2} values.}
 #'   \item{psi_mat}{Estimated eigenfunctions (\eqn{V \times K}).}
 #'   \item{lambda}{Eigenvalues corresponding to \code{psi_mat}.}
@@ -44,8 +52,17 @@
 #' @importFrom mgcv gam te
 #' @export
 #'
-voxel.wise.fit <- function(img, cov_mat, voxels, psi_mat = NULL, lambda = NULL, cut_alpha = 0.95) {
+voxel.wise.fit <- function(img, cov_mat, voxels, psi_mat = NULL, lambda = NULL, cut_alpha = 0.95,
+                           centering = TRUE) {
   cov_mat <- as.matrix(cov_mat)  # a single covariate given as a vector becomes N x 1
+  .check_centering(centering)
+  int_col <- NULL
+  if (!centering) {
+    # non-centering version: locate (or add) the all-ones intercept column
+    design <- .risex_design(cov_mat)
+    cov_mat <- design$cov_mat
+    int_col <- design$int_col
+  }
   # Step 1: Voxel-wise linear model
   fit_1 <- lm(t(img) ~ 0 + cov_mat)
   beta <- t(coef(fit_1))
@@ -109,13 +126,48 @@ voxel.wise.fit <- function(img, cov_mat, voxels, psi_mat = NULL, lambda = NULL, 
 
   sigma0 = sd(c(eps)) #median(abs(eps - median(eps))) #
   sigma1 = apply(eps,1,sd)
-  return(list(beta = beta, r_squared = r_squared,
+  out <- list(beta = beta, r_squared = r_squared,
               psi_mat = psi_mat, lambda = lambda,
               alpha = alpha, eta = eta, eps = eps,
-              sigma0 = sigma0, sigma1 = sigma1))
+              sigma0 = sigma0, sigma1 = sigma1)
+  if (!centering) out$intercept_col <- int_col
+  return(out)
 }
 
 
+.check_centering <- function(centering) {
+  if (!is.logical(centering) || length(centering) != 1 || is.na(centering)) {
+    stop("`centering` must be TRUE (centering version) or FALSE (non-centering version, with an intercept).")
+  }
+}
+
+## Design matrix of the non-centering version (centering = FALSE).
+## Returns `cov_mat` with exactly one all-ones intercept column, and its index.
+## The intercept is the column named "(Intercept)" or, failing that, the single
+## all-ones column of `cov_mat`; if there is none, one is added as column 1.
+.risex_design <- function(cov_mat) {
+  cov_mat <- as.matrix(cov_mat)
+  named <- which(colnames(cov_mat) == "(Intercept)")
+  ones <- which(colSums(cov_mat != 1) == 0)
+
+  if (length(named) > 1) stop("`cov_mat` has more than one column named \"(Intercept)\".")
+  if (length(named) == 1) {
+    if (!named %in% ones) stop("The column of `cov_mat` named \"(Intercept)\" must be all ones.")
+    return(list(cov_mat = cov_mat, int_col = as.integer(named)))
+  }
+  if (length(ones) > 1) {
+    stop(sprintf("`cov_mat` has %d all-ones columns (%s). With centering = FALSE keep at most one; it is used as the intercept.",
+                 length(ones), paste(ones, collapse = ", ")))
+  }
+  if (length(ones) == 1) return(list(cov_mat = cov_mat, int_col = as.integer(ones)))
+
+  # no intercept column supplied: add one as the first column
+  if (is.null(colnames(cov_mat)) && ncol(cov_mat) > 0) {
+    colnames(cov_mat) <- paste0("X", seq_len(ncol(cov_mat)))
+  }
+  cov_mat <- cbind("(Intercept)" = rep(1, nrow(cov_mat)), cov_mat)
+  list(cov_mat = cov_mat, int_col = 1L)
+}
 
 
 
@@ -294,14 +346,17 @@ obj.value = function(img,
                      sigma,
                      num_obs,
                      num_voxel,
-                     neig_id) {
+                     neig_id,
+                     sparse_cols = seq_len(ncol(beta))) {
   residual = img - beta %*% t(cov_mat) - psi_mat %*% alpha
 
+  # sparse_cols: columns of beta that carry the sparsity penalty (all of them in
+  # the centering version; all but the intercept in the non-centering version)
   return(
     sum(pmin(residual ^ 2 / sigma ^ 2, zeta_gamma)) / num_obs
     +  zeta * sum(pmin((beta[neig_id[, "i"], , drop = FALSE] - beta[neig_id[, "j"], , drop = FALSE]) ^ 2, rep(tau, each = dim(neig_id)[1])))
     + sum(rowSums(alpha ^ 2) / lambda) / num_obs
-    +  zeta0 * sum(pmin(beta ^ 2 / tau0, 1)) #num_obs *
+    +  zeta0 * sum(pmin(beta[, sparse_cols, drop = FALSE] ^ 2 / tau0, 1)) #num_obs *
   )
 }
 
@@ -427,10 +482,19 @@ smooth_block <- function(id, num_voxel, num_covs, zeta) {
 #'   \code{beta}. Default is \code{1e-3}.
 #' @param tol.obj Convergence tolerance for relative change in objective value.
 #'   Default is \code{1e-4}.
+#' @param centering Logical. \code{TRUE} (default) fits the centering version,
+#'   in which every column of \code{cov_mat} gets both the smoothness and the
+#'   sparsity penalty. \code{FALSE} fits the non-centering version, which
+#'   includes a spatially varying intercept \eqn{\beta_0(s)} that gets the
+#'   smoothness penalty only. See Details.
 #'
 #' @return A list containing (at minimum):
 #' \describe{
-#'   \item{beta}{Estimated regression coefficients (\eqn{V \times p}).}
+#'   \item{beta}{Estimated regression coefficients (\eqn{V \times p}). With
+#'     \code{centering = FALSE} this includes the intercept \eqn{\beta_0(s)}, in
+#'     column \code{intercept_col}.}
+#'   \item{intercept_col}{(\code{centering = FALSE} only) Index of the intercept
+#'     column in \code{beta}.}
 #'   \item{outlier_detected}{Logical matrix (\eqn{V \times N}) indicating detected
 #'     extreme signals in the final iteration.}
 #'   \item{alpha}{Estimated latent coefficients (\eqn{K \times N}).}
@@ -452,6 +516,27 @@ smooth_block <- function(id, num_voxel, num_covs, zeta) {
 #' The \code{beta} update is carried out by solving a quadratic program using
 #' \code{quadratic_cpp()}, which must be available via the package's compiled
 #' code. Adjacency matrices are represented using sparse matrices for scalability.
+#'
+#' \strong{Centering and non-centering versions.} With \code{centering = TRUE}
+#' (default) the model has no separate intercept: all columns of \code{cov_mat}
+#' are treated alike, each with the truncated smoothness penalty (\code{zeta},
+#' \code{tau}) and the sparsity penalty (\code{zeta0}, \code{tau0}). This is
+#' appropriate for centered images; an all-ones column added to \code{cov_mat}
+#' is penalized like any other covariate.
+#'
+#' With \code{centering = FALSE} the model is
+#' \eqn{Y_i(s) = \beta_0(s) + X_i^\top \beta(s) + \eta_i(s) + \gamma_i(s) + \epsilon_i(s)}.
+#' The intercept \eqn{\beta_0(s)} gets the truncated smoothness penalty only
+#' (same \code{zeta}, its own \code{tau}); it has no sparsity penalty and is
+#' not thresholded to zero. The other coefficients \eqn{\beta_j(s)} keep both
+#' penalties, exactly as in the centering version. The intercept column is the
+#' all-ones column of \code{cov_mat} if there is one (or the column named
+#' \code{"(Intercept)"}); otherwise it is added as the first column, so
+#' \code{beta} has one more column than \code{cov_mat}. \code{beta0} and a
+#' vector-valued \code{tau} must include the intercept column, which they do
+#' when \code{beta0} comes from \code{voxel.wise.fit(..., centering = FALSE)}.
+#' If \code{true_beta} is supplied, \code{RMSEsig}, \code{FNRsig} and
+#' \code{FDR} are computed on the non-intercept columns.
 #'
 #' @importFrom stats rnorm median sd
 #' @importFrom Matrix Matrix Diagonal sparseMatrix kronecker summary
@@ -483,9 +568,21 @@ RISEX = function(img,
                           true_sigma = NULL,
                           #tol = 1e-3,
                           tol.beta = 1e-3,
-                          tol.obj = 1e-4) {
+                          tol.obj = 1e-4,
+                          centering = TRUE) {
   cov_mat = as.matrix(cov_mat)  # a single covariate given as a vector becomes N x 1 (before num_covs is evaluated)
   img = as.matrix(img)
+
+  ## ---- non-centering version: spatially varying intercept beta_0(s) ----
+  ## int_col is the intercept column of cov_mat / beta (NULL in the centering version)
+  .check_centering(centering)
+  int_col = NULL
+  if (!centering) {
+    design = .risex_design(cov_mat)  # locate (or add) the all-ones column
+    cov_mat = design$cov_mat
+    int_col = design$int_col
+    num_covs = ncol(cov_mat)
+  }
 
   ## ---- input checks ----
   if (nrow(cov_mat) != ncol(img)) {
@@ -503,10 +600,17 @@ RISEX = function(img,
     if (is.null(dim(beta0)) && length(beta0) == num_voxel * num_covs) beta0 = matrix(beta0, num_voxel, num_covs)
     beta0 = as.matrix(beta0)
     if (nrow(beta0) != num_voxel || ncol(beta0) != num_covs) {
+      if (!centering) {
+        stop(sprintf("beta0 is %d x %d but must be V x p = %d x %d, including the intercept column (column %d). Compute it with voxel.wise.fit(..., centering = FALSE) using the same `cov_mat` you pass to RISEX().",
+                     nrow(beta0), ncol(beta0), num_voxel, num_covs, int_col))
+      }
       stop(sprintf("beta0 is %d x %d but must be V x p = %d x %d. Compute it with voxel.wise.fit() using the same `cov_mat` you pass to RISEX() (e.g. both with or both without an intercept column).",
                    nrow(beta0), ncol(beta0), num_voxel, num_covs))
     }
   }
+  # columns of beta that carry the sparsity penalty: all of them in the
+  # centering version, all but the intercept in the non-centering version
+  sparse_cols = setdiff(seq_len(num_covs), int_col)
 
   lambda = as.numeric(lambda)
   t0 = proc.time()
@@ -573,20 +677,33 @@ RISEX = function(img,
 
 
 
-  beta_A_sparse = Diagonal(n = num_voxel * num_covs, x = sqrt(zeta0 / tau0)) #x = sqrt(num_obs * zeta0 / tau0)
+  if (centering) {
+    beta_A_sparse = Diagonal(n = num_voxel * num_covs, x = sqrt(zeta0 / tau0)) #x = sqrt(num_obs * zeta0 / tau0)
+  } else {
+    # one sparsity row per (voxel, non-intercept covariate); the intercept
+    # column of vec(beta) gets no row, i.e. no sparsity penalty
+    sparse_idx = as.vector(outer(seq_len(num_voxel), (sparse_cols - 1) * num_voxel, "+"))
+    beta_A_sparse = sparseMatrix(i = seq_along(sparse_idx), j = sparse_idx,
+                                 x = rep(sqrt(zeta0 / tau0), length(sparse_idx)),
+                                 dims = c(length(sparse_idx), num_voxel * num_covs))
+  }
   beta_A_residual = as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma/sqrt(num_obs))), "dgCMatrix")  # as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma)), "dgCMatrix") / num_obs
   A = rbind(beta_A_residual, beta_A_smooth, beta_A_sparse)
   lam_residual = rep(zeta_gamma / sqrt(num_obs), num_voxel * num_obs) #no change rep(zeta_gamma, num_voxel * num_obs)
+  if (!centering && !length(tau) %in% c(1, num_covs)) {
+    stop(sprintf("`tau` has length %d but must have length 1 or p = %d (one per column of beta, including the intercept).",
+                 length(tau), num_covs))
+  }
   if (length(tau) == 1) {
     lam_smooth = rep(zeta * tau, num_covs * num_neig) #rep(num_obs * zeta * tau, num_covs * num_neig)
   } else {
     lam_smooth = rep(zeta*tau, each = num_neig)
   }
 
-  lam_sparse = rep(zeta0, num_voxel * num_covs) #rep(num_obs * zeta0, num_voxel * num_covs)
+  lam_sparse = rep(zeta0, num_voxel * length(sparse_cols)) #rep(num_obs * zeta0, num_voxel * num_covs)
   lam = c(lam_residual, lam_smooth, lam_sparse)
   b_smooth = rep(0, num_covs * num_neig)
-  b_sparse = rep(0, num_covs * num_voxel)
+  b_sparse = rep(0, length(sparse_cols) * num_voxel)
   b_residual = (img - eta) / sigma /sqrt(num_obs) #(img - eta) / sigma
   b = c(b_residual, b_smooth, b_sparse)
 
@@ -672,7 +789,8 @@ RISEX = function(img,
         sigma = sigma,
         num_obs = num_obs,
         num_voxel = num_voxel,
-        neig_id = neig_id
+        neig_id = neig_id,
+        sparse_cols = sparse_cols
       )
       diagnostic = c(it,
                      mean(sigma),
@@ -695,7 +813,12 @@ RISEX = function(img,
       }
     }
 
-    beta <- ifelse(abs(beta) > 1e-4, beta, 0)  ####import for calculation of AIC/BIC sum(beta !=0)
+    if (centering) {
+      beta <- ifelse(abs(beta) > 1e-4, beta, 0)  ####import for calculation of AIC/BIC sum(beta !=0)
+    } else {
+      # same thresholding, but the intercept column is left as estimated
+      beta[, sparse_cols] <- ifelse(abs(beta[, sparse_cols]) > 1e-4, beta[, sparse_cols], 0)
+    }
 
     if (plot) {
       plot1 = multi.figs.levelplot(
@@ -766,12 +889,24 @@ RISEX = function(img,
   adjBIC = 2*num_obs*sum(log(sigma)) + calculate_passtau(beta, adj$adj_matrix, tau) * log(num_obs * num_voxel)
 
   if (!is.null(true_beta)) {
-    estimation_mm = metrics(true_beta, beta)
+    if (centering) {
+      estimation_mm = metrics(true_beta, beta)
+    } else {
+      # the intercept is not sparse, so the selection metrics use the other
+      # columns; true_beta may be given with or without the intercept column
+      true_beta = as.matrix(true_beta)
+      if (ncol(true_beta) == num_covs) true_beta = true_beta[, sparse_cols, drop = FALSE]
+      if (ncol(true_beta) != length(sparse_cols)) {
+        stop(sprintf("true_beta has %d columns but must have %d (without the intercept) or %d (with it).",
+                     ncol(true_beta), length(sparse_cols), num_covs))
+      }
+      estimation_mm = metrics(true_beta, beta[, sparse_cols, drop = FALSE])
+    }
   }
 
   
   if (is.null(true_beta)) {
-    return(list(
+    out = list(
       beta = beta,
       outlier_detected = outlier_detected,
       alpha = alpha,
@@ -783,9 +918,9 @@ RISEX = function(img,
       likelihood = likelihood,
       adjAIC = adjAIC,
       adjBIC = adjBIC
-    ))
+    )
   } else {
-    return(list(
+    out = list(
       beta = beta,
       outlier_detected = outlier_detected,
       alpha = alpha,
@@ -800,8 +935,10 @@ RISEX = function(img,
       RMSEsig = mean(estimation_mm$RMSEsig),
       FNRsig = mean(estimation_mm$fnr_sig),
       FDR = mean(estimation_mm$FDR)
-    ))
+    )
   }
+  if (!centering) out$intercept_col = int_col
+  return(out)
 
 
 }
