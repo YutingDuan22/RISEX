@@ -159,7 +159,7 @@ List quadratic_cpp(SEXP A, NumericVector b = NumericVector::create(), NumericVec
     }
     
     NumericVector x = clone(x0);
-    NumericVector Axb = sparse ? wrap(as<MappedSparseMatrix<double> >(A) * as<Map<VectorXd> >(x) + as<Map<VectorXd> >(b)) : wrap(as<Map<MatrixXd> >(A) * as<Map<VectorXd> >(x) + as<Map<VectorXd> >(b));
+    NumericVector Axb = sparse ? wrap(as<Map<SparseMatrix<double> > >(A) * as<Map<VectorXd> >(x) + as<Map<VectorXd> >(b)) : wrap(as<Map<MatrixXd> >(A) * as<Map<VectorXd> >(x) + as<Map<VectorXd> >(b));
     double obj = R_PosInf;
     
     for (int it = 1; it <= max_it; it++) {
