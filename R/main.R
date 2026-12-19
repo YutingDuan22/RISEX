@@ -562,7 +562,6 @@ RISEX = function(img,
                           tau0 = (1e-3) ^ 2,
                           zeta_gamma = 2.5 ^ 2,
                           trace = T,
-                          plot = F,
                           true_beta = NULL,
                           true_eta = NULL,
                           true_sigma = NULL,
@@ -820,41 +819,6 @@ RISEX = function(img,
       beta[, sparse_cols] <- ifelse(abs(beta[, sparse_cols]) > 1e-4, beta[, sparse_cols], 0)
     }
 
-    if (plot) {
-      plot1 = multi.figs.levelplot(
-        cbind(true_beta, beta),
-        voxels[, 1],
-        voxels[, 2],
-        titles = c(
-          paste("beta", 1:num_covs, "(v)", sep = ""),
-          paste("beta_est", 1:num_covs, "(v)", sep = "")
-        ),
-        layout = c(num_covs, 2)
-      )
-      num_eta_show = 8
-      plot2 = multi.figs.levelplot(
-        cbind(true_eta[, 1:num_eta_show], eta[, 1:num_eta_show]),
-        voxels[, 1],
-        voxels[, 2],
-        titles = c(
-          paste("eta", 1:num_eta_show, "(v)", sep = ""),
-          paste("eta_est", 1:num_eta_show, "(v)", sep = "")
-        ),
-        layout = c(num_eta_show, 2)
-      )
-      plot3 = multi.figs.levelplot(
-        cbind(true_sigma, sigma),
-        voxels[, 1],
-        voxels[, 2],
-        titles = c("sigma", "sigma_est"),
-        layout = c(2, 1)
-      )
-      grid.arrange(plot1,
-                   plot2,
-                   plot3,
-                   nrow = 2,
-                   ncol = 2)
-    }
 
     time.diag = time.diag + proc.time() - temp.time
 
