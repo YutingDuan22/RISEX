@@ -964,11 +964,7 @@ metrics <- function(true_beta, est_beta) {
 
   fp = apply((true_beta == 0) & (est_beta != 0), 2, sum)  #sum((true_beta == 0) & (est_beta != 0))
   tp = apply((true_beta != 0) & (est_beta != 0), 2, sum) #sum((true_beta != 0) & (est_beta != 0))
-  if (fp + tp != 0) {
-    FDR = fp / (fp + tp)
-  } else {
-    FDR = 0
-  }
+  FDR = fp / pmax(fp + tp, 1)
   
   return(
     list(
