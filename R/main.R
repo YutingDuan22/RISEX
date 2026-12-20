@@ -281,8 +281,8 @@ coordinates_to_adjacency_matrix.nf <- function(xgrid, connectivity = c(6, 18, 26
   for (k in seq_len(nrow(offsets))) {
     shift <- offsets[k, ]
     neighbors <- dt[, .(x = x + shift[1], y = y + shift[2], z = z + shift[3])]
-    neighbors[, nidx := .I]  # index in neighbors
-
+    neighbors[, nidx := dt$idx]
+    
     # Join neighbors with dt on (x,y,z) to get actual indices
     matched <- neighbors[dt, on=.(x,y,z), nomatch=0]
     # 'matched' has:
@@ -688,7 +688,7 @@ RISEX = function(img,
   }
   beta_A_residual = as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma/sqrt(num_obs))), "dgCMatrix")  # as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma)), "dgCMatrix") / num_obs
   A = rbind(beta_A_residual, beta_A_smooth, beta_A_sparse)
-  lam_residual = rep(zeta_gamma / sqrt(num_obs), num_voxel * num_obs) #no change rep(zeta_gamma, num_voxel * num_obs)
+  lam_residual = rep(zeta_gamma / num_obs, num_voxel * num_obs) 
   if (!centering && !length(tau) %in% c(1, num_covs)) {
     stop(sprintf("`tau` has length %d but must have length 1 or p = %d (one per column of beta, including the intercept).",
                  length(tau), num_covs))
@@ -751,7 +751,7 @@ RISEX = function(img,
     temp.time = proc.time()
 
     eta_est = img - gamma - beta %*% t(cov_mat)
-    alpha = A_alpha %*% eta_est
+    alpha = alpha - (alpha %*% cov_mat) %*% solve(crossprod(cov_mat), t(cov_mat))#alpha = A_alpha %*% eta_est make alpha and X uncorrelated
     eta = psi_mat %*% alpha
     b_residual = (img - eta) / sigma /sqrt(num_obs) #(img - eta) / sigma
     b = c(b_residual, b_smooth, b_sparse)
@@ -964,8 +964,12 @@ metrics <- function(true_beta, est_beta) {
 
   fp = apply((true_beta == 0) & (est_beta != 0), 2, sum)  #sum((true_beta == 0) & (est_beta != 0))
   tp = apply((true_beta != 0) & (est_beta != 0), 2, sum) #sum((true_beta != 0) & (est_beta != 0))
-  FDR = fp / (fp + tp)#apply((est_beta != 0) * !signal_region, 2, sum) / apply((est_beta != 0), 2, sum)
-
+  if (fp + tp != 0) {
+    FDR = fp / (fp + tp)
+  } else {
+    FDR = 0
+  }
+  
   return(
     list(
       RMSEsig = RMSEsig,
