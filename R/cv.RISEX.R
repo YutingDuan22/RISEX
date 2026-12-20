@@ -203,7 +203,7 @@ cv.RISEX <- function(img,
             psi_mat = fi$psi, lambda = fi$lambda, adj = adj,
             beta0 = fi$beta0, sigma = fi$sigma1, sigma0 = fi$sigma0,
             zeta = grid$zeta[g], zeta0 = grid$zeta0[g], tau = fi$tau,
-            zeta_gamma = zeta_gamma, trace = FALSE, plot = FALSE,
+            zeta_gamma = zeta_gamma, trace = FALSE, 
             centering = centering, ...),
       error = function(e) e)
     if (inherits(fit, "error")) return(na_out(paste("RISEX error:", conditionMessage(fit))))
@@ -280,7 +280,7 @@ cv.RISEX <- function(img,
                      beta0 = vw$beta, sigma = vw$sigma1, sigma0 = vw$sigma0,
                      zeta = grid$zeta[i_sel], zeta0 = grid$zeta0[i_sel],
                      tau = calculate_tau(vw$beta, adj$adj_matrix, c_tau),
-                     zeta_gamma = zeta_gamma, trace = FALSE, plot = FALSE,
+                     zeta_gamma = zeta_gamma, trace = FALSE, 
                      centering = centering, ...)
   }
 
