@@ -92,7 +92,7 @@ voxel.wise.fit <- function(img, cov_mat, voxels, psi_mat = NULL, lambda = NULL, 
 
     smooth_single_eta <- function(i) {
       df <- data.frame(eta = eta_est[, i], coords_df)
-      mod <- gam(gam_formula,  data = df)
+      mod <- mgcv::bam(gam_formula, data = df, method = "fREML", discrete = TRUE) #gam(gam_formula,  data = df)
       fitted(mod)
     }
 
