@@ -751,7 +751,8 @@ RISEX = function(img,
     temp.time = proc.time()
 
     eta_est = img - gamma - beta %*% t(cov_mat)
-    alpha = alpha - (alpha %*% cov_mat) %*% solve(crossprod(cov_mat), t(cov_mat))#alpha = A_alpha %*% eta_est make alpha and X uncorrelated
+    alpha = A_alpha %*% eta_est
+    alpha = alpha - (alpha %*% cov_mat) %*% solve(crossprod(cov_mat), t(cov_mat))#make alpha and X uncorrelated
     eta = psi_mat %*% alpha
     b_residual = (img - eta) / sigma /sqrt(num_obs) #(img - eta) / sigma
     b = c(b_residual, b_smooth, b_sparse)
