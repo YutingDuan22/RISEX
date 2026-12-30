@@ -642,8 +642,7 @@ RISEX = function(img,
 
   x = rnorm(10000000)
   x = x[x ^ 2 <= zeta_gamma]
-  scaling_sigma = median(abs(x - median(x))) #use median absolute deviation instead of sd, more stable
-
+  scaling_sigma = median(abs(x - median(x))) 
 
 
   ## adjacency matrix
@@ -677,7 +676,7 @@ RISEX = function(img,
 
 
   if (centering) {
-    beta_A_sparse = Diagonal(n = num_voxel * num_covs, x = sqrt(zeta0 / tau0)) #x = sqrt(num_obs * zeta0 / tau0)
+    beta_A_sparse = Diagonal(n = num_voxel * num_covs, x = sqrt(zeta0 / tau0)) 
   } else {
     # one sparsity row per (voxel, non-intercept covariate); the intercept
     # column of vec(beta) gets no row, i.e. no sparsity penalty
@@ -686,7 +685,7 @@ RISEX = function(img,
                                  x = rep(sqrt(zeta0 / tau0), length(sparse_idx)),
                                  dims = c(length(sparse_idx), num_voxel * num_covs))
   }
-  beta_A_residual = as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma/sqrt(num_obs))), "dgCMatrix")  # as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma)), "dgCMatrix") / num_obs
+  beta_A_residual = as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma/sqrt(num_obs))), "dgCMatrix")  
   A = rbind(beta_A_residual, beta_A_smooth, beta_A_sparse)
   lam_residual = rep(zeta_gamma / num_obs, num_voxel * num_obs) 
   if (!centering && !length(tau) %in% c(1, num_covs)) {
@@ -699,7 +698,7 @@ RISEX = function(img,
     lam_smooth = rep(zeta*tau, each = num_neig)
   }
 
-  lam_sparse = rep(zeta0, num_voxel * length(sparse_cols)) #rep(num_obs * zeta0, num_voxel * num_covs)
+  lam_sparse = rep(zeta0, num_voxel * length(sparse_cols)) 
   lam = c(lam_residual, lam_smooth, lam_sparse)
   b_smooth = rep(0, num_covs * num_neig)
   b_sparse = rep(0, length(sparse_cols) * num_voxel)
@@ -718,7 +717,7 @@ RISEX = function(img,
     residual = img - beta %*% t(cov_mat) - eta
     gamma = residual
     outlier_detected = gamma ^ 2 > zeta_gamma * sigma ^ 2
-    gamma[gamma ^ 2 <= zeta_gamma * sigma ^ 2] =  0 #detect outliers report outliers after the last iterations
+    gamma[gamma ^ 2 <= zeta_gamma * sigma ^ 2] =  0 
     #if not outlier, gamma = 0
     time.gamma = time.gamma + proc.time() - temp.time
     temp.time = proc.time()
@@ -729,12 +728,12 @@ RISEX = function(img,
         return(median(abs(y - median(y))) / scaling_sigma)
       })  ##some sigma is NA then all becomes NA after the next line
       sigma[is.na(sigma)] = mean(sigma, na.rm = T)
-      sigma = 0.5 * sigma + 0.5 * mean(sigma) ##sigma: vector of length of voxels
+      sigma = 0.5 * sigma + 0.5 * mean(sigma) 
 
 
 
 
-      beta_A_residual = as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma/sqrt(num_obs))), "dgCMatrix") #as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma)), "dgCMatrix")
+      beta_A_residual = as(kronecker(-cov_mat, Diagonal(n = num_voxel, x = 1/sigma/sqrt(num_obs))), "dgCMatrix") 
       A = rbind(beta_A_residual, beta_A_smooth, beta_A_sparse)
 
       A_alpha = t(psi_mat / sigma) %*% (psi_mat / sigma) + diag(1 / lambda, num_lambda)
@@ -813,13 +812,7 @@ RISEX = function(img,
       }
     }
 
-    if (centering) {
-      beta <- ifelse(abs(beta) > 1e-4, beta, 0)  ####import for calculation of AIC/BIC sum(beta !=0)
-    } else {
-      # same thresholding, but the intercept column is left as estimated
-      beta[, sparse_cols] <- ifelse(abs(beta[, sparse_cols]) > 1e-4, beta[, sparse_cols], 0)
-    }
-
+    
 
     time.diag = time.diag + proc.time() - temp.time
 
@@ -844,15 +837,17 @@ RISEX = function(img,
     print("time.diag")
     print(time.diag)
   }
+  
+  if (centering) {
+      beta <- ifelse(abs(beta) > 1e-4, beta, 0) 
+    } else {
+      beta[, sparse_cols] <- ifelse(abs(beta[, sparse_cols]) > 1e-4, beta[, sparse_cols], 0)
+    }
+
+  
   total_time = proc.time() - t0
-
-
   likelihood = num_obs*sum(log(sigma))
-  AIC = 2*num_obs*sum(log(sigma)) + sum(beta !=0) * 2
-  BIC = 2*num_obs*sum(log(sigma)) + sum(beta !=0) * log(num_obs * num_voxel)
-  adjAIC = 2*num_obs*sum(log(sigma)) + calculate_passtau(beta, adj$adj_matrix, tau)*2
-  adjBIC = 2*num_obs*sum(log(sigma)) + calculate_passtau(beta, adj$adj_matrix, tau) * log(num_obs * num_voxel)
-
+  
   if (!is.null(true_beta)) {
     if (centering) {
       estimation_mm = metrics(true_beta, beta)
@@ -879,11 +874,7 @@ RISEX = function(img,
       eta = eta,
       gamma = gamma,
       total_time = total_time[3],
-      AIC = AIC,
-      BIC = BIC,
-      likelihood = likelihood,
-      adjAIC = adjAIC,
-      adjBIC = adjBIC
+      likelihood = likelihood
     )
   } else {
     out = list(
@@ -894,11 +885,7 @@ RISEX = function(img,
       eta = eta,
       gamma = gamma,
       total_time = total_time[3],
-      AIC = AIC,
-      BIC = BIC,
       likelihood = likelihood,
-      adjAIC = adjAIC,
-      adjBIC = adjBIC,
       RMSEsig = mean(estimation_mm$RMSEsig),
       FNRsig = mean(estimation_mm$fnr_sig),
       FDR = mean(estimation_mm$FDR)
@@ -963,8 +950,8 @@ metrics <- function(true_beta, est_beta) {
   RMSEsig <- sqrt(apply((est_beta * signal_region - true_beta * signal_region) ^ 2, 2, sum) / apply(signal_region, 2, sum))
   RMSEnonsig <- sqrt(apply((est_beta * !signal_region - true_beta * !signal_region) ^ 2, 2,sum) / apply(!signal_region, 2, sum))
 
-  fp = apply((true_beta == 0) & (est_beta != 0), 2, sum)  #sum((true_beta == 0) & (est_beta != 0))
-  tp = apply((true_beta != 0) & (est_beta != 0), 2, sum) #sum((true_beta != 0) & (est_beta != 0))
+  fp = apply((true_beta == 0) & (est_beta != 0), 2, sum)  
+  tp = apply((true_beta != 0) & (est_beta != 0), 2, sum) 
   FDR = fp / pmax(fp + tp, 1)
   
   return(
