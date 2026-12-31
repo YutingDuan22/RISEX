@@ -501,14 +501,7 @@ smooth_block <- function(id, num_voxel, num_covs, zeta) {
 #'   \item{sigma}{Estimated voxel-wise noise scales (scalar or length-\eqn{V}).}
 #'   \item{eta}{Estimated low-rank component (\eqn{V \times N}).}
 #'   \item{total_time}{Elapsed time (seconds).}
-#'   \item{AIC}{Information criterion based on the fitted noise scales and model
-#'     complexity (nonzero \code{beta}).}
-#'   \item{BIC}{Bayesian information criterion analogue.}
 #'   \item{likelihood}{Log-likelihood proxy used in AIC/BIC calculations.}
-#'   \item{adjAIC}{Adjacency-adjusted AIC using effective degrees of freedom
-#'     from spatial penalties.}
-#'   \item{adjBIC}{Adjacency-adjusted BIC analogue.}
-#' }
 #' If \code{true_beta} is provided, additional summary metrics are returned:
 #' \code{RMSEsig}, \code{FNRsig}, and \code{FDR}.
 #'
