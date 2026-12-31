@@ -22,7 +22,7 @@ remotes::install_local("path/to/RISEX")
 library(RISEX)
 adj <- coordinates_to_adjacency_matrix.nf(voxels, connectivity = 6)
 voxel_wise_fit <- voxel.wise.fit(img, cov_mat, voxels, cut_alpha = 0.95)
-RISEX <- RISEX(img=img, voxels=voxels, cov_mat=cov_mat,
+RISEX_fit <- RISEX(img=img, voxels=voxels, cov_mat=cov_mat,
               voxel_wise_fit$psi_mat, voxel_wise_fit$lambda, adj = adj,
               beta0 = voxel_wise_fit$beta,
               sigma = voxel_wise_fit$sigma1,
